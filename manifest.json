@@ -1,7 +1,7 @@
 {
   "name": "Briefing FDF TEST",
   "short_name": "Briefing TEST",
-  "description": "Briefing FDF TEST v5.52 — carte SUP AIP, zones NOTAM : horaires du jour ou période en vigueur dans la fenêtre au toucher",
+  "description": "Briefing FDF TEST v5.53 — météo : « TAF non à jour » correct aux changements de mois et d’année",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -443,6 +443,73 @@ C. CONTRÔLES AVANT TOUTE LIVRAISON
       surligneur, repli hors ligne NAS) ;
     - nouvelle entrée ajoutée EN TÊTE de ce journal, sous cette section 0,
       historique intégralement conservé.
+TEST v5.53 — 2026-12-01
+Base : TEST v5.52
+===============================================================================
+
+MÉTÉO : « TAF NON À JOUR » CORRECT AUX CHANGEMENTS DE MOIS ET D'ANNÉE.
+
+0. CONSTAT (Bastien, 01/12, défaut trouvé dans NPF-Q400 qui a recopié la règle
+   de BFG)
+- Le 01/12, un TAF du 30/11 valable jusqu'au 01/12 09Z était jugé valable
+  jusqu'au 01/01 : pas de « TAF non à jour ».
+
+1. CAUSE (index.html, checkWeatherValidity, bloc « Check TAFs »)
+- La fin du TAF était placée dans le mois courant, puis un mois était ajouté
+  si le jour de fin était plus petit que le jour d'émission. Le 01/12, le
+  mois courant est déjà celui de la fin : 01/12 + 1 mois = 01/01.
+
+2. CORRECTION (index.html seulement)
+- bfgTafDayNearestMs_ : un jour JJ à HH:MM est rattaché au mois (précédent,
+  courant ou suivant, changement d'année compris) qui le place le plus près
+  de l'heure actuelle (UTC) ; un jour absent du mois (31 d'un mois de 30
+  jours) est écarté.
+- bfgTafValidity_ : émission, début et fin du TAF (« JJHHMMZ JJHH/JJHH »)
+  rattachés chacun ainsi. Incohérent (émission plus d'1 h dans le futur, fin
+  avant le début, plus de 30 h de validité) : TAF considéré comme périmé
+  (ex. TAF vieux de trois semaines relu hors ligne). Groupe de validité
+  absent : aucun avis, comme avant.
+- checkWeatherValidity utilise bfgTafValidity_ ; texte « TAF non à jour »,
+  règle des METAR (35 min) et reste de la fonction inchangés.
+
+3. ESSAIS (01/12/2026 ; date simulée par Playwright 1.64 sous Windows, Chrome
+   et WebKit ; vraie fonction checkWeatherValidity sur un bloc TAF injecté ;
+   toute requête hors 127.0.0.1 / CDN bloquée ; outils :
+   ~/projects/outils_tests_BFG_TEST/navigateur/v553/)
+- Chrome et WebKit, 9 cas, tous OK en v5.53 :
+  01/12 10Z, TAF 301700Z 3018/0109 -> périmé (fin 01/12 09Z) ;
+  01/12 08Z, même TAF -> valable ;
+  01/01 10Z, TAF 311700Z 3118/0109 -> périmé (fin 01/01/2027 09Z) ;
+  01/03 10Z, TAF 281700Z 2818/0109 -> périmé (fin 01/03/2027 09Z) ;
+  16/12 17Z, TAF 151100Z 1512/1618 -> valable, fin 16/12 18Z ; 19Z -> périmé ;
+  21/12 10Z, vieux TAF 301700Z 3018/0109 -> périmé ;
+  01/05 10Z, TAF 301700Z 3018/0109 (avril de 30 jours) -> périmé ;
+  31/12 20Z, TAF 311700Z 3118/0124 -> valable, fin 02/01/2027 00Z.
+- Mêmes cas en v5.52 : 5 KO sur 9 dans chaque navigateur (les trois
+  changements de mois, le vieux TAF, avril).
+- Non-régression (NAS, VPS et SOFIA simulés, Chrome) : démarrage sans
+  erreur JS ; connexion Briefing ; 156 NOTAM SOFIA, 27 terrains avec
+  METAR/TAF ; FdS et GAAR du 01/12 affichées, entrée datée de la veille
+  refusée par getFdsTodayEntry_ / getGaarTodayEntry_ ; RTBA « mis à jour »,
+  2 secteurs ; pont NPF-Q400 : code à 8 chiffres, saisie simulée, « association
+  confirmée » ; Service Worker 5.53, hors ligne (156 NOTAM) ; caches témoins
+  pérenne et NPF-Q400 intacts. Seules erreurs : « Failed to fetch » hors ligne.
+- Déjà présent en v5.51 / v5.52, sans lien : l'envoi NOTAM vers NPF-Q400
+  juste après la connexion reçoit 400 du NAS SIMULÉ.
+
+VERSIONS
+- APP_VERSION_NUMBER 5.53, APP_VERSION « 5.53 TEST - VALIDITE TAF »,
+  BFG_SW_VERSION 5.53, CACHE_NAME 'briefing-fdf-test-v5.53-validite-taf-r1',
+  description du manifest, <title> « Briefing Fdf TEST v5.53 ».
+
+À PORTER EN PÉRENNE
+- Pérenne v2026.32 : même règle (Briefing-fdf/index.html, « if (endDay <
+  issueDay) », l.15044, lu le 01/12). Porter bfgTafDayNearestMs_ /
+  bfgTafValidity_ et le bloc « Check TAFs ». Aucun texte SDVFR.
+
+STATUTS v5.53
+- Avis « TAF non à jour » : À MESURER sur iPad au prochain changement de mois.
+
 TEST v5.52 — 2026-11-22
 Base : TEST v5.51
 ===============================================================================

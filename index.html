@@ -12,7 +12,7 @@
         }
     </script>
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
-    <title>Briefing Fdf TEST v5.52</title>
+    <title>Briefing Fdf TEST v5.53</title>
     <link rel="manifest" href="./manifest.json?v=5.07">
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=4.24">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3175,8 +3175,8 @@
     <footer>Données : Météo-France, SIA, Windy.com, SDVFR. Page non commerciale, à usage personnel.</footer>
     
     <script>
-        const APP_VERSION_NUMBER = "5.52";
-        const APP_VERSION = `${APP_VERSION_NUMBER} TEST - HORAIRES ZONES NOTAM`;
+        const APP_VERSION_NUMBER = "5.53";
+        const APP_VERSION = `${APP_VERSION_NUMBER} TEST - VALIDITE TAF`;
 
 
         // v4.97 — diagnostic conservé ; plage NOTAM quotidienne et sélection prioritaire. Aucun code d'accès, token ou contenu NOTAM n'est exporté.
@@ -15117,6 +15117,36 @@ window.__notamTextFull = notamInput.value;
             window.open(pdfUrl, '_blank');
         }
 
+        // v5.53 — jour JJ à HH:MM rattaché au mois (précédent, courant ou suivant, changement d'année
+        // compris) qui le place le plus près de refMs (UTC). Un jour absent du mois (ex. 31/11) est écarté.
+        function bfgTafDayNearestMs_(day, hour, minute, refMs) {
+            const ref = new Date(refMs);
+            let best = null;
+            for (let delta = -1; delta <= 1; delta++) {
+                const first = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() + delta, 1));
+                const dayStart = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), day);
+                if (new Date(dayStart).getUTCMonth() !== first.getUTCMonth()) continue;
+                const ms = dayStart + hour * 3600000 + minute * 60000;
+                if (best === null || Math.abs(ms - refMs) < Math.abs(best - refMs)) best = ms;
+            }
+            return best;
+        }
+
+        // v5.53 — validité d'un TAF « JJHHMMZ JJHH/JJHH » : émission, début et fin rattachés chacun au mois le
+        // plus proche de l'heure actuelle. Incohérent (émission dans le futur, fin avant le début, plus de 30 h
+        // de validité) : TAF considéré comme périmé. Pas de groupe de validité lisible : null (aucun avis).
+        function bfgTafValidity_(tafText, nowMs) {
+            const m = String(tafText || '').match(/(\d{2})(\d{2})(\d{2})Z\s+(\d{2})(\d{2})\/(\d{2})(\d{2})/);
+            if (!m) return null;
+            const n = i => parseInt(m[i], 10);
+            const issue = bfgTafDayNearestMs_(n(1), n(2), n(3), nowMs);
+            const start = bfgTafDayNearestMs_(n(4), n(5), 0, nowMs);
+            const end = bfgTafDayNearestMs_(n(6), n(7), 0, nowMs);
+            const consistent = issue !== null && start !== null && end !== null
+                && issue <= nowMs + 3600000 && end > start && end - start <= 30 * 3600000;
+            return { issue, start, end, consistent, expired: !consistent || nowMs > end };
+        }
+
         function checkWeatherValidity() {
             const now = new Date();
             let hasMetarOlderThan35Minutes = false;
@@ -15167,22 +15197,12 @@ window.__notamTextFull = notamInput.value;
                 const pre = container.querySelector('pre');
                 if (!pre) return;
                 const tafText = pre.textContent;
-                const validityMatch = tafText.match(/(\d{2})\d{4}Z\s+\d{2}(\d{2})\/(\d{2})(\d{2})/);
+                const validity = bfgTafValidity_(tafText, now.getTime());
                 const h4 = container.querySelector('h4');
                 let warningSpan = h4.querySelector('.weather-validity-warning');
 
-                if (validityMatch) {
-                    const issueDay = parseInt(validityMatch[1], 10);
-                    const endDay = parseInt(validityMatch[3], 10);
-                    const endHour = parseInt(validityMatch[4], 10);
-
-                    const expiryDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), endDay, endHour, 0));
-                    
-                    if (endDay < issueDay) {
-                        expiryDate.setUTCMonth(expiryDate.getUTCMonth() + 1);
-                    }
-                    
-                    const isExpired = now > expiryDate;
+                if (validity) {
+                    const isExpired = validity.expired;
                     if (isExpired) {
                         if (!warningSpan) {
                             warningSpan = document.createElement('span');

@@ -1,5 +1,5 @@
-const BFG_SW_VERSION = '5.52';
-const CACHE_NAME = 'briefing-fdf-test-v5.52-horaires-zones-notam-r1';
+const BFG_SW_VERSION = '5.53';
+const CACHE_NAME = 'briefing-fdf-test-v5.53-validite-taf-r1';
 
 const LOCAL_ASSETS = [
   './manifest.json',
